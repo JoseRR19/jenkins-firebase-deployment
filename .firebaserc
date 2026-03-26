@@ -1,7 +1,5 @@
 {
   "projects": {
-    "testing": "trails-testing",
-    "staging": "trails-staging-e0197",
-    "production": "trails-production-aca3a"
+    "default": "YOUR-FIREBASE-PROJECT-ID"
   }
 }

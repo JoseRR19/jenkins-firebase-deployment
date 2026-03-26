@@ -2,121 +2,39 @@ pipeline {
     agent any
 
     environment {
-        FIREBASE_TOKEN = credentials('firebase-token')
-        TF_VAR_docker_host = 'unix:///var/run/docker.sock'
+        FIREBASE_TOKEN = credentials('FIREBASE_TOKEN')
     }
+
     stages {
         stage('Checkout') {
             steps {
-                git branch: 'main', credentialsId: 'github-token', url: 'https://github.com/SherifMuSherif/jenkins-firebase-deployment.git'
+                // Jenkins checks out code automatically for Pipeline jobs
+                // configured with SCM, but we add this for clarity
+                checkout scm
             }
         }
-        stage('Terraform Init') {
-            agent {
-                docker {
-                    image 'hashicorp/terraform:latest'
-                    args '-v /var/run/docker.sock:/var/run/docker.sock'
-                }
-            }
-            steps {
-                sh '''
-                    cd terraform-phase1
-                    terraform init
-                '''
-            }
-        }
-        stage('Terraform Plan') {
-            agent {
-                docker {
-                    image 'hashicorp/terraform:latest'
-                    args '-v /var/run/docker.sock:/var/run/docker.sock'
-                }
-            }
-            steps {
-                sh '''
-                    cd terraform-phase1
-                    terraform plan -out=tfplan
-                '''
-            }
-        }
-        stage('Approve Terraform') {
-            steps {
-                input message: 'Apply Terraform changes?', ok: 'Deploy Infrastructure'
-            }
-        }
-        stage('Terraform Apply') {
-            agent {
-                docker {
-                    image 'hashicorp/terraform:latest'
-                    args '-v /var/run/docker.sock:/var/run/docker.sock'
-                }
-            }
-            steps {
-                sh '''
-                    cd terraform-phase1
-                    terraform apply -auto-approve tfplan
-                '''
-            }
-        }
-        stage('Build & Verify') {
-            agent {
-                docker {
-                    image 'node:18'
-                }
-            }
+
+        stage('Verify Tools') {
             steps {
                 sh 'node --version'
-                echo '✅ Build environment verified'
+                sh 'npm --version'
+                sh 'firebase --version'
             }
         }
-        stage('Deploy to Testing') {
-            agent {
-                docker {
-                    image 'node:18'
-                }
-            }
+
+        stage('Deploy to Firebase') {
             steps {
-                sh '''
-      npm install -g firebase-tools
-      firebase deploy -P testing --token "$FIREBASE_TOKEN"
-    '''
+                sh "firebase deploy --only hosting --token \$FIREBASE_TOKEN"
             }
         }
-        stage('Approve Staging') {
-            steps {
-                input message: 'Deploy to STAGING?', ok: 'Proceed'
-            }
+    }
+
+    post {
+        success {
+            echo 'Deployment successful! Your site is live on Firebase.'
         }
-        stage('Deploy to Staging') {
-            agent {
-                docker {
-                    image 'node:18'
-                }
-            }
-            steps {
-                sh '''
-      npm install -g firebase-tools
-      firebase deploy -P staging --token "$FIREBASE_TOKEN"
-    '''
-            }
-        }
-        stage('Approve Production') {
-            steps {
-                input message: 'Deploy to PRODUCTION?', ok: 'Proceed'
-            }
-        }
-        stage('Deploy to Production') {
-            agent {
-                docker {
-                    image 'node:18'
-                }
-            }
-            steps {
-                sh '''
-      npm install -g firebase-tools
-      firebase deploy -P production --token "$FIREBASE_TOKEN"
-    '''
-            }
+        failure {
+            echo 'Deployment failed. Check the logs above for errors.'
         }
     }
 }
